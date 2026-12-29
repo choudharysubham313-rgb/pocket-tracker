@@ -89,15 +89,45 @@ function parse(raw){
  return {a,k:credit?'Income':'Expense',m,date}
 }
 const filterPattern=String.raw`(?is)\A(?!.*\b(?:otp|password|pending|failed|declined|request|revoked|mandate|cancelled|unsuccessful)\b)(?=.*\bUPI\b)(?=.*\b(?:sent|received|debited|credited|paid|spent|deposited|cr|dr)\b)(?=.*(?:Rs\.?|INR|₹)\s*\d).+?(?=\b(?:avl|available|balance|not you|if not you)\b|$)`
+async function readPocket(file){
+ try{
+  let bytes
+  try{bytes=await file.arrayBuffer()}catch{
+   bytes=await new Promise((resolve,reject)=>{
+    const reader=new FileReader()
+    reader.onload=()=>resolve(reader.result)
+    reader.onerror=reader.onabort=()=>reject(reader.error||new Error())
+    reader.readAsArrayBuffer(file)
+   })
+  }
+  const b=new Uint8Array(bytes)
+  const encoding=b[0]===255&&b[1]===254?'utf-16le':b[0]===254&&b[1]===255?'utf-16be':'utf-8'
+  return {text:new TextDecoder(encoding).decode(b)}
+ }catch(e){
+  try{return {text:await file.text()}}catch{return {error:e.name||'Read error'}}
+ }
+}
 function inbox(){
- form('Shortcuts inbox','<p>Choose your Pocket text file from Files. Review new payments before saving. The file stays on your device if stored in On My iPhone.</p><input id=queue type=file required accept=".txt,text/plain"><details><summary>Set up on iPhone</summary><p>Shortcuts → Automation → + → Message → Message Contains → UPI → Run Immediately. Add a blank automation.</p><p>1. Match Text on Shortcut Input → Content. Replace the pattern with this filter.</p><textarea readonly rows=4 id=pattern onclick="this.select()">'+esc(filterPattern)+'</textarea><button type=button class=lime id=copyPattern>Copy filter</button><p>2. If Matches has any value, add a Text action containing POCKETENTRY followed by the Matches variable on the next line.</p><p>3. Inside If, use Append to Text File to append Text to Pocket.txt with a new line. Select a private local folder if available. Allow access on the first run.</p><p>4. Optionally add Show Notification inside If with “Review Pocket”. Save. This catches UPI messages only. The file may include names, masked account numbers and payment references. Keep it private.</p></details>',async()=>{
- const file=$('queue').files[0]
- if(!file)return
- try{const rows=await prepare(await file.text());if($('queue')?.files[0]===file)review(rows)}
- catch{alert('Unable to read this file. Use the HTTPS app and a plain text file.')}
+ form('Shortcuts inbox','<p>Choose your Pocket text file from Files. Review new payments before saving. The file stays on your device if stored in On My iPhone.</p><input id=queue type=file accept=".txt,text/plain"><label>Or paste file contents<textarea rows=3 id=pasted placeholder="POCKETENTRY…"></textarea></label><details><summary>Set up on iPhone</summary><p>Shortcuts → Automation → + → Message → Message Contains → UPI → Run Immediately. Add a blank automation.</p><p>1. Match Text on Shortcut Input → Content. Replace the pattern with this filter.</p><textarea readonly rows=4 id=pattern onclick="this.select()">'+esc(filterPattern)+'</textarea><button type=button class=lime id=copyPattern>Copy filter</button><p>2. If Matches has any value, add a Text action containing POCKETENTRY followed by the Matches variable on the next line.</p><p>3. Inside If, use Append to Text File to append Text to Pocket.txt with a new line. Select a private local folder if available. Allow access on the first run.</p><p>4. Optionally add Show Notification inside If with “Review Pocket”. Save. This catches UPI messages only. The file may include names, masked account numbers and payment references. Keep it private.</p></details>',async()=>{
+ const area=$('pasted'),input=$('queue')
+ let content=area.value
+ if(!content.trim()&&!input.files.length)return alert('Select pocket.txt or paste its contents.')
+ if(!content.trim()){
+  const result=await (input.pendingRead||readPocket(input.files[0]))
+  if(input!==$('queue')||!$('pop').open)return
+  if(result.error)return alert('Files did not return readable text ('+result.error+'). Open pocket.txt in Files and paste its contents below.')
+  content=result.text
+ }
+ if(!content.trim())return alert('The file is empty. Check that the shortcut appends the Text action to pocket.txt.')
+ if(!globalThis.crypto?.subtle)return alert('Duplicate checking requires HTTPS. Open https://choudharysubham313-rgb.github.io/pocket-tracker/ in Safari. Export existing entries before switching apps.')
+ let rows
+ try{rows=await prepare(content)}catch(e){return alert('Payment processing failed ('+e.name+'). Try one entry with Paste alert.')}
+ if(input!==$('queue')||!$('pop').open)return
+ try{review(rows)}catch(e){alert('Review failed ('+e.name+'). No payments saved.')}
  })
+ $('queue').onchange=()=>{const q=$('queue');$('pasted').value='';q.pendingRead=q.files.length?readPocket(q.files[0]):null}
  $('copyPattern').onclick=async()=>{try{await navigator.clipboard.writeText(filterPattern);$('copyPattern').textContent='Copied'}catch{$('pattern').select()}}
- $('f').querySelector('button:last-child').textContent='Check file'
+ $('f').querySelector('button:last-child').textContent='Review inbox'
 }
 async function prepare(text){
  const seen=new Set(db.tx.map(t=>t.sourceId).filter(Boolean))
