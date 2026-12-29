@@ -1,4 +1,4 @@
-const prefix='pocket:'+self.registration.scope+':',version=prefix+'8'
+const prefix='pocket:'+self.registration.scope+':',version=prefix+'9'
 const files=['./','./index.html','./manifest.webmanifest','./icon.png'].map(p=>new URL(p,self.registration.scope).href)
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const cache=await caches.open(version)
