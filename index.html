@@ -64,12 +64,30 @@ else for(let r of rs){let b=document.createElement('button');b.type='button';b.c
 for(let id of ['kind','amt','m'])$(id).oninput=suggest
 $('prod').oninput=$('cat').oninput=()=>auto=false
 if(i<0)suggest();else $('teach').hidden=t.k=='Income'}
-function parse(s){
-if(/otp|failed|declined|pending|request|will be|password|unsuccessful/i.test(s))return null
-let amounts=[...s.split(/\b(?:avl|available|bal|balance)\b/i)[0].matchAll(/(?:₹|INR|Rs\.?)\s*([\d,]+(?:\.\d{1,2})?)/gi)],credit=/\b(credited|received)\b/i.test(s),debit=/\b(debited|spent|sent|paid)\b/i.test(s)
-if(amounts.length!=1||credit==debit)return null
-let m=s.match(credit?/\bfrom\s+(.+?)(?=\s+(?:via|on|ref|upi)\b|[,;\n]|$)/i:/\bto\s+(.+?)(?=\s+(?:via|on|ref|upi)\b|[,;\n]|$)/i)
-return {a:paise(amounts[0][1].replaceAll(',','')),k:credit?'Income':'Expense',m:m?.[1]||''}}
-function paste(){form('Paste payment alert','<textarea id=sms rows=5 required placeholder="Paste a completed bank SMS here"></textarea><p>Remove account details first. Check the amount and merchant on the next screen. Date defaults to today.</p>',()=>{let t=parse(val('sms'));if(t)entry(-1,t);else alert('Could not identify one completed payment. Use Add entry instead.')});$('f').querySelector('button').textContent='Review entry'}
+function parse(raw){
+ const s=raw.replace(/\s+/g,' ').trim()
+ if(/\b(?:otp|failed|declined|pending|requested?|request|revoked|cancelled|scheduled|password|unsuccessful|will be|to be credited|not credited|not received|not debited|not sent|not paid|due|mandate)\b/i.test(s))return null
+ const body=s.split(/\b(?:avl|avail|available|bal|balance|not you|if not you|if unauthorised)\b/i)[0].trim()
+ const amounts=[...body.matchAll(/(?:₹|\bINR|\bRs\.?)\s*(\d+(?:,\d+)*(?:\.\d{1,2})?)(?!\d|\.\d|,\d)/gi)]
+ const credit=/\b(?:received|credited|deposited|cr)\b/i.test(body)
+ const debit=/\b(?:debited|spent|sent|paid|dr)\b/i.test(body)
+ if(amounts.length!==1||credit===debit)return null
+ const a=paise(amounts[0][1].replaceAll(',',''))
+ if(!Number.isSafeInteger(a)||a<=0)return null
+ const slash=body.match(/\bUPI\s*\/\s*(?:P2[MP]\s*\/\s*)?\d{6,}\s*\/\s*([^/()]+?)(?=\/|\s+(?:on|via|ref|at)\b|$)/i)
+ const tail=body.split(credit?/\bfrom\s+/i:/\bto\s+/i)[1]||''
+ let m=(slash?.[1]||tail.split(/\s+(?:via|on|ref|upi|utr|at|using|dated|imps|neft|rrn)\b|[(),;\/]/i)[0]).trim().replace(/[.:\s-]+$/,'')
+ if(/^(?:a\/?c|account|your|bank|x+\d|inr|rs\b|₹|\d{6})/i.test(m))m=''
+ const parts=body.match(/\b(\d{1,2})[-/](\d{1,2}|[a-z]{3})[-/](\d{4}|\d{2})\b/i)
+ let date
+ if(parts){
+  const [,d,mo,y]=parts
+  const month=Number(mo)||'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ').indexOf(mo.toLowerCase())+1
+  date=(y.length===2?'20':'')+y+'-'+String(month).padStart(2,'0')+'-'+d.padStart(2,'0')
+  if(!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)return null
+ }
+ return {a,k:credit?'Income':'Expense',m,date}
+}
+function paste(){form('Paste payment alert','<textarea id=sms rows=5 required placeholder="Paste a completed bank SMS here"></textarea><p>Remove account details first. Check the amount and merchant on the next screen. Check the date too. If missing, it defaults to today.</p>',()=>{let t=parse(val('sms'));if(t)entry(-1,t);else alert('Could not identify one completed payment. Use Add entry instead.')});$('f').querySelector('button').textContent='Review entry'}
 render()
 </script></html>
