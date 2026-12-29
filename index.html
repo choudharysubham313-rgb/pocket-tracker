@@ -1,0 +1,75 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name=apple-mobile-web-app-capable content=yes><link rel=manifest href="./manifest.webmanifest"><link rel=apple-touch-icon href="./icon.png"><meta name=theme-color content="#10483f"><title>Pocket</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5f0;color:#192f2a;font:16px -apple-system,BlinkMacSystemFont,Arial,sans-serif}main,nav{max-width:720px;margin:auto;padding:22px 18px 120px}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:10px}header{font-size:24px;letter-spacing:-1px;font-weight:750}button,input,select,textarea{font:inherit;color:inherit;border:0;border-radius:14px;padding:13px;background:white;min-width:0}button{cursor:pointer;font-weight:600}h1{font-size:29px;letter-spacing:-1px;margin:28px 0 16px}h2{font-size:18px;margin-top:25px}small,label,p{font-size:14px;color:#62736e;line-height:1.5}small,label{display:block}label{margin:10px 0}input,select,textarea{width:100%;border:1px solid #dde2dc;margin-top:4px;background:#fafbf8}section,article{padding:19px;border-radius:23px;background:white;margin:14px 0}article{background:#10483f;color:white;position:relative;overflow:hidden;padding:24px}article:before{content:'';position:absolute;right:-55px;top:-100px;width:230px;height:250px;transform:rotate(32deg);background:repeating-radial-gradient(ellipse,#aeef9d55 0 1px,transparent 2px 10px);border-radius:50%}article small{color:#cbdfd6}strong{display:block;font-size:38px;letter-spacing:-1px;margin:6px 0 22px}article .row{justify-content:start;gap:20%;border-top:1px solid #ffffff30;padding-top:15px}article b{font-size:21px}nav{background:white;position:fixed;bottom:0;left:0;right:0;padding:9px 8px calc(10px + env(safe-area-inset-bottom));border-radius:22px 22px 0 0;box-shadow:0 -3px 20px #13332509;gap:0}nav button{font-size:12px;padding:9px;color:#75847e}nav b{font-size:21px;display:block;margin-bottom:5px}.on,.primary{background:#10483f;color:white}.lime{background:#c1f591;color:#103c33}.wide{width:100%;margin:6px 0}.item{width:100%;text-align:left;padding:14px 0;border-bottom:1px solid #eee;border-radius:0;overflow-wrap:anywhere}.item span{flex:1}.item i,header i{background:#e8f4df;border-radius:15px;padding:12px;font-style:normal;color:#16624f}header i{padding:7px 12px;background:#c1f591}dialog{width:min(94%,460px);border:none;border-radius:24px;color:inherit;padding:20px}dialog::backdrop{background:#10262088}dialog h2{margin:0}form{margin-top:14px}.danger{color:#aa3838}progress{width:100%;accent-color:#207761;height:10px;margin-bottom:14px}summary{cursor:pointer}header input{width:155px;font-size:14px;padding:9px}.row>*{min-width:0}details{margin:12px 0}button:active{opacity:.7}
+</style>
+<main id="app"></main><nav id="tabs"></nav><dialog id="pop"></dialog>
+<script>
+const $=id=>document.getElementById(id),money=n=>'₹'+(n/100).toLocaleString('en-IN',{maximumFractionDigits:2}),esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),day=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10),norm=s=>s.trim().toLowerCase().replace(/\s+/g,' '),paise=s=>Math.round(Number(s)*100)
+let db=JSON.parse(localStorage.getItem('pocket1')||'{"rules":[],"tx":[]}'),month=day().slice(0,7),page=0
+function save(next){try{localStorage.setItem('pocket1',JSON.stringify(next))}catch{alert('Storage unavailable. Entry was not saved.');return}db=next;$('pop').close();render()}
+function matches(m,a){return db.rules.filter(r=>r.active&&norm(m)==norm(r.m)&&(!r.prices.length||r.prices.includes(a)))}
+function render(){
+let rows=db.tx.filter(t=>t.date.startsWith(month)).sort((a,b)=>b.date.localeCompare(a.date)),sum=k=>rows.reduce((s,t)=>s+(t.k==k?t.a:0),0),inc=sum('Income'),out=sum('Expense'),pending=rows.filter(t=>!t.cat),list=arr=>arr.map(t=>'<button class="item row" onclick="entry('+db.tx.indexOf(t)+')"><i>'+(t.k=='Income'?'↙':'↗')+'</i><span>'+esc(t.product||t.m)+'<small>'+esc([t.product?t.m:'',t.cat||'Review',t.date.slice(8)+'/'+t.date.slice(5,7)].filter(Boolean).join(' · '))+'</small></span>'+(t.k=='Income'?'+':'−')+money(t.a)+'</button>').join('')||'<p>No entries here yet.</p>'
+let stats=key=>[...new Set(rows.filter(t=>t.k=='Expense').map(t=>t[key]||'Unassigned'))].map(v=>{let a=rows.filter(t=>t.k=='Expense'&&(t[key]||'Unassigned')==v);return [v,a.reduce((s,t)=>s+t.a,0),a.length]}).sort((a,b)=>b[1]-a[1]).map(([v,n,c])=>'<div class=row><span>'+esc(v)+' · '+c+'×</span><b>'+money(n)+'</b></div><progress value="'+n+'" max="'+out+'"></progress>').join('')||'<p>No expenses this month.</p>'
+$('tabs').innerHTML=['⌂ Home','⇄ Activity','＋ Add','▥ Insights','☷ Manage'].map((s,i)=>'<button class="'+(i==2?'lime':page==i?'on':'')+'" onclick="'+(i==2?'entry()':'page='+i+';render();scrollTo(0,0)')+'"><b>'+s[0]+'</b>'+s.slice(2)+'</button>').join('')
+$('app').innerHTML='<header><span><i>₹</i> Pocket</span>'+(page!=4?'<input aria-label="Month" type=month value="'+month+'" onchange="if(this.value){month=this.value;render()}">':'')+'</header>'+[
+'<h1>Overview</h1><article><small>Net cash flow</small><strong>'+money(inc-out)+'</strong><div class=row><div><small>↙ Money in</small><b>'+money(inc)+'</b></div><div><small>↗ Money out</small><b>'+money(out)+'</b></div></div></article><div class=row><button class="primary wide" onclick="entry()">＋ Add entry</button><button class=wide onclick="paste()">Paste alert</button></div>'+(pending.length?'<button class="wide lime" onclick="page=1;render()">Review '+pending.length+' uncategorised →</button>':'')+'<h2>Recent activity</h2><section>'+(rows.length?list(rows.slice(0,5)):'<b>Start with a purchase</b><p>Add an amount and merchant. Tick “Remember” to recognise the same purchase next time.</p><button class=lime onclick="rule()">Create a purchase rule</button>')+'</section>',
+'<h1>Activity</h1>'+(pending.length?'<h2>Needs review</h2><section>'+list(pending)+'</section>':'')+'<h2>All transactions</h2><section>'+list(rows)+'</section>','',
+'<h1>Spending</h1><h2>By category</h2><section>'+stats('cat')+'</section><h2>By product</h2><section>'+stats('product')+'</section><h2>By merchant</h2><section>'+stats('m')+'</section>',
+'<h1>Frequent purchases</h1><button class="primary wide" onclick="rule()">＋ New purchase rule</button><section>'+ (db.rules.map((r,i)=>'<button class="item row" onclick="rule('+i+')"><span>'+esc(r.product)+'<small>'+esc(r.m+' · '+r.cat)+'<br>'+(r.prices.map(money).join(', ')||'Any amount')+'</small></span>'+(r.active?'Active':'Paused')+' ›</button>').join('')||'<p>No rules yet. Add a merchant, product and prices. Tap a saved rule to update or pause it.</p>')+'</section><h2>Data</h2><p>Saved in this browser only. Clearing site data erases entries. Keep a private backup.</p><button onclick="backup()">Export JSON backup</button><label>Restore a Pocket backup<input type=file accept=".json,application/json" onchange="restore(this)"></label><p id=offline>'+statusText+'</p>'][page]
+}
+let statusText='Local preview · Keep your Mac connected to reload.'
+if(isSecureContext && 'serviceWorker' in navigator){
+ statusText='Preparing offline access…'
+ const showStatus=s=>{statusText=s;if($('offline'))$('offline').textContent=s}
+ navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>showStatus('Offline cache ready · Test by reopening in Airplane Mode.')).catch(()=>showStatus('Offline setup failed. Reload online to retry.'))
+}
+function validate(d){
+ const str=x=>typeof x==='string',amount=x=>Number.isSafeInteger(x)&&x>0
+ if(!Array.isArray(d?.rules)||!Array.isArray(d.tx))throw Error()
+ const rules=d.rules.map(({m,product,cat,active,prices})=>{
+ if(![m,product,cat].every(x=>str(x)&&x.trim())||typeof active!=='boolean'||!Array.isArray(prices)||!prices.every(amount))throw Error()
+ return {m,product,cat,active,prices}})
+ const tx=d.tx.map(({m,product,cat,k,a,date})=>{
+ if(![m,product,cat,date].every(str)||!m.trim()||!amount(a)||!['Income','Expense'].includes(k)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||new Date(date).toISOString().slice(0,10)!==date)throw Error()
+ return {m,product,cat,k,a,date}})
+ return {rules,tx}
+}
+async function restore(input){
+ let data
+ try{data=validate(JSON.parse(await input.files[0].text()))}catch{alert('Invalid Pocket backup. Nothing changed.');return}finally{input.value=''}
+ if(confirm('Replace '+db.tx.length+' entries and '+db.rules.length+' rules with '+data.tx.length+' entries and '+data.rules.length+' rules? Export first if you need a copy.'))save(data)
+}
+function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='Pocket-'+day()+'.json';a.click()}
+const field=(id,title,v='',extra='')=>'<label>'+title+'<input id="'+id+'" value="'+esc(v)+'" '+extra+'></label>',val=id=>$(id).value.trim()
+function form(title,body,submit,del){let p=$('pop');p.innerHTML='<div class=row><h2>'+title+'</h2><button onclick="$(\'pop\').close()">✕</button></div><form id=f>'+body+'<button class="primary wide">Save</button></form>'+(del?'<button class="wide danger" id=remove>Delete</button>':'');$('f').onsubmit=e=>{e.preventDefault();submit()};if(del)$('remove').onclick=()=>{if(confirm('Delete this record?'))del()};if(!p.open)p.showModal()}
+function rule(i=-1){let r=db.rules[i]||{prices:[],active:true};form(i<0?'New purchase rule':'Edit purchase rule',field('m','Merchant or UPI ID',r.m,'required')+field('prod','Product',r.product,'required')+field('cat','Category',r.cat,'required')+field('prices','Prices in ₹, separated by commas',r.prices.map(a=>a/100).join(', '),'placeholder="13, 14, 15, 25"')+'<small>Leave blank for any amount. Changes apply to future entries.</small><label><input style="width:auto" type=checkbox id=active '+(r.active?'checked':'')+'> Active</label>',()=>{
+let prices=val('prices')?val('prices').split(',').map(x=>paise(x.trim())):[]
+if(!val('m')||!val('prod')||!val('cat')||prices.some(n=>!Number.isSafeInteger(n)||n<=0))return alert('Check names and prices.')
+let rules=db.rules.slice();rules[i<0?rules.length:i]={m:val('m'),product:val('prod'),cat:val('cat'),prices,active:$('active').checked};save({...db,rules})},i>=0?()=>save({...db,rules:db.rules.filter((_,j)=>j!=i)}):null)}
+function entry(i=-1,seed={}){let t=db.tx[i]||seed
+form(i<0?'Add entry':'Edit entry','<select id=kind aria-label="Direction"><option>Expense</option><option '+(t.k=='Income'?'selected':'')+'>Income</option></select>'+field('amt','Amount ₹',t.a?t.a/100:'','type=number step=0.01 min=0.01 required inputmode=decimal')+field('m','Merchant or source',t.m,'required list=stores')+'<datalist id=stores>'+db.rules.map(r=>'<option value="'+esc(r.m)+'">').join('')+'</datalist><div id=hint></div>'+field('prod','Product or note',t.product)+field('cat','Category · leave blank to review later',t.cat)+field('date','Date',t.date||day(),'type=date required')+'<label id=teach><input id=remember type=checkbox style="width:auto"> Remember this merchant and price</label>',()=>{
+let a=paise(val('amt')),m=val('m'),k=val('kind'),product=val('prod'),cat=val('cat'),date=val('date'),rules=db.rules.slice(),tx=db.tx.slice()
+if(!m||!Number.isSafeInteger(a)||a<=0)return alert('Check merchant and amount.')
+if(k=='Expense'&&$('remember').checked){if(!cat||!product)return alert('Add product and category to remember this purchase.');if(!matches(m,a).some(r=>r.cat==cat&&r.product==product))rules.push({m,prices:[a],product,cat,active:true})}
+if(tx.some((r,j)=>j!=i&&r.date==date&&r.k==k&&r.a==a&&norm(r.m)==norm(m))&&!confirm('Same merchant and amount already logged on this date. Save another?'))return
+tx[i<0?tx.length:i]={a,m,k,product,cat,date};month=date.slice(0,7);save({rules,tx})},i>=0?()=>save({...db,tx:db.tx.filter((_,j)=>j!=i)}):null)
+let auto=false
+function suggest(){let income=val('kind')=='Income',a=paise(val('amt')),rs=income||!a?[]:matches(val('m'),a);$('teach').hidden=income;$('remember').checked=false
+if(auto){$('prod').value=$('cat').value='';auto=false}
+function pick(r){$('prod').value=r.product;$('cat').value=r.cat;auto=true}
+$('hint').textContent=rs.length>1?'Choose a match':rs.length?'Rule match':''
+if(rs.length==1&&!val('prod')&&!val('cat'))pick(rs[0])
+else for(let r of rs){let b=document.createElement('button');b.type='button';b.className='lime';b.textContent=r.product+' · '+r.cat;b.onclick=()=>pick(r);$('hint').append(b)}}
+for(let id of ['kind','amt','m'])$(id).oninput=suggest
+$('prod').oninput=$('cat').oninput=()=>auto=false
+if(i<0)suggest();else $('teach').hidden=t.k=='Income'}
+function parse(s){
+if(/otp|failed|declined|pending|request|will be|password|unsuccessful/i.test(s))return null
+let amounts=[...s.split(/\b(?:avl|available|bal|balance)\b/i)[0].matchAll(/(?:₹|INR|Rs\.?)\s*([\d,]+(?:\.\d{1,2})?)/gi)],credit=/\b(credited|received)\b/i.test(s),debit=/\b(debited|spent|sent|paid)\b/i.test(s)
+if(amounts.length!=1||credit==debit)return null
+let m=s.match(credit?/\bfrom\s+(.+?)(?=\s+(?:via|on|ref|upi)\b|[,;\n]|$)/i:/\bto\s+(.+?)(?=\s+(?:via|on|ref|upi)\b|[,;\n]|$)/i)
+return {a:paise(amounts[0][1].replaceAll(',','')),k:credit?'Income':'Expense',m:m?.[1]||''}}
+function paste(){form('Paste payment alert','<textarea id=sms rows=5 required placeholder="Paste a completed bank SMS here"></textarea><p>Remove account details first. Check the amount and merchant on the next screen. Date defaults to today.</p>',()=>{let t=parse(val('sms'));if(t)entry(-1,t);else alert('Could not identify one completed payment. Use Add entry instead.')});$('f').querySelector('button').textContent='Review entry'}
+render()
+</script></html>
