@@ -13,7 +13,7 @@ let rows=db.tx.filter(t=>t.date.startsWith(month)).sort((a,b)=>b.date.localeComp
 let stats=key=>[...new Set(rows.filter(t=>t.k=='Expense').map(t=>t[key]||'Unassigned'))].map(v=>{let a=rows.filter(t=>t.k=='Expense'&&(t[key]||'Unassigned')==v);return [v,a.reduce((s,t)=>s+t.a,0),a.length]}).sort((a,b)=>b[1]-a[1]).map(([v,n,c])=>'<div class=row><span>'+esc(v)+' · '+c+'×</span><b>'+money(n)+'</b></div><progress value="'+n+'" max="'+out+'"></progress>').join('')||'<p>No expenses this month.</p>'
 $('tabs').innerHTML=['⌂ Home','⇄ Activity','＋ Add','▥ Insights','☷ Manage'].map((s,i)=>'<button class="'+(i==2?'lime':page==i?'on':'')+'" onclick="'+(i==2?'entry()':'page='+i+';render();scrollTo(0,0)')+'"><b>'+s[0]+'</b>'+s.slice(2)+'</button>').join('')
 $('app').innerHTML='<header><span><i>₹</i> Pocket</span>'+(page!=4?'<input aria-label="Month" type=month value="'+month+'" onchange="if(this.value){month=this.value;render()}">':'')+'</header>'+[
-'<h1>Overview</h1><article><small>Net cash flow</small><strong>'+money(inc-out)+'</strong><div class=row><div><small>↙ Money in</small><b>'+money(inc)+'</b></div><div><small>↗ Money out</small><b>'+money(out)+'</b></div></div></article><div class=row><button class="primary wide" onclick="entry()">＋ Add entry</button><button class=wide onclick="paste()">Paste alert</button></div><button class="wide lime" onclick="inbox()">Shortcuts inbox ↗</button>'+(pending.length?'<button class="wide lime" onclick="page=1;render()">Review '+pending.length+' uncategorised →</button>':'')+'<h2>Recent activity</h2><section>'+(rows.length?list(rows.slice(0,5)):'<b>Start with a purchase</b><p>Add an amount and merchant. Tick “Remember” to recognise the same purchase next time.</p><button class=lime onclick="rule()">Create a purchase rule</button>')+'</section>',
+'<h1>Overview</h1><article><small>Net cash flow</small><strong>'+money(inc-out)+'</strong><div class=row><div><small>↙ Money in</small><b>'+money(inc)+'</b></div><div><small>↗ Money out</small><b>'+money(out)+'</b></div></div></article><div class=row><button class="primary wide" onclick="entry()">＋ Add entry</button><button class=wide onclick="paste()">Paste alert</button></div><div class=row><button class="wide lime" onclick="latest(this)">Paste latest</button><button class=wide onclick="inbox()">Shortcuts inbox</button></div><button style="background:none;font-size:14px" onclick="setup()">Quick capture setup →</button>'+(pending.length?'<button class="wide lime" onclick="page=1;render()">Review '+pending.length+' uncategorised →</button>':'')+'<h2>Recent activity</h2><section>'+(rows.length?list(rows.slice(0,5)):'<b>Start with a purchase</b><p>Add an amount and merchant. Tick “Remember” to recognise the same purchase next time.</p><button class=lime onclick="rule()">Create a purchase rule</button>')+'</section>',
 '<h1>Activity</h1>'+(pending.length?'<h2>Needs review</h2><section>'+list(pending)+'</section>':'')+'<h2>All transactions</h2><section>'+list(rows)+'</section>','',
 '<h1>Spending</h1><h2>By category</h2><section>'+stats('cat')+'</section><h2>By product</h2><section>'+stats('product')+'</section><h2>By merchant</h2><section>'+stats('m')+'</section>',
 '<h1>Frequent purchases</h1><button class="primary wide" onclick="rule()">＋ New purchase rule</button><section>'+ (db.rules.map((r,i)=>'<button class="item row" onclick="rule('+i+')"><span>'+esc(r.product)+'<small>'+esc(r.m+' · '+r.cat)+'<br>'+(r.prices.map(money).join(', ')||'Any amount')+'</small></span>'+(r.active?'Active':'Paused')+' ›</button>').join('')||'<p>No rules yet. Add a merchant, product and prices. Tap a saved rule to update or pause it.</p>')+'</section><h2>Data</h2><p>Saved in this browser only. Clearing site data erases entries. Keep a private backup.</p><button onclick="backup()">Export JSON backup</button><label>Restore a Pocket backup<input type=file accept=".json,application/json" onchange="restore(this)"></label><p id=offline>'+statusText+'</p>'][page]
@@ -188,18 +188,59 @@ async function prepare(text){
  }
  return {items,duplicates,skipped}
 }
+function setup(){
+ form('Quick capture','<p>Keep your current Message automation and its Append action. Add these actions below Append and above Otherwise.</p><h2>1. Copy the latest payment</h2><p>Add <b>Copy to Clipboard</b>. Tap its input → Select Variable → choose the yellow Text output containing POCKETENTRY, above Append. Expand the arrow and enable <b>Local Only</b>.</p><p>This replaces your clipboard with payment details. Set an expiry if available. Skip this step for file-only capture.</p><h2>2. Remind me in 10 minutes</h2><p>Add <b>Adjust Date</b>. Set Add → 10 → minutes → Current Date. Add <b>Add New Reminder</b> with the title “Review Pocket payments”. Set Alert → At Time and select the <b>Adjusted Date</b> variable. Leave payment details out of the reminder.</p><p>Remove Show Notification if you only want the reminder. Save with ✓. Each matching message schedules a reminder, even if you save early.</p><h2>3. Review</h2><p>Open Pocket → Paste latest → allow Paste. Confirm the amount, edit the category or dictate a product using the keyboard mic, then save. For missed messages use Shortcuts inbox and pocket.txt.</p>',()=>$('pop').close())
+ $('f').querySelector('button').textContent='Done'
+}
+async function latest(button){
+ let value
+ try{value=await navigator.clipboard.readText()}catch{inbox();$('pasted').focus();return}
+ if(!value.trim().startsWith('POCKETENTRY')){
+  alert('No Pocket entry on the clipboard. Use Shortcuts inbox for missed payments, or open Quick capture setup.')
+  return
+ }
+ button.disabled=true
+ try{
+  const result=await prepare(value)
+  if(!button.isConnected||$('pop').open)return
+  if(!result.items.length&&result.duplicates&&!result.skipped)return alert('Already saved. No duplicate added.')
+  review(result)
+ }catch{alert('Could not read this entry. Try Shortcuts inbox.')}
+ finally{button.disabled=false}
+}
+function paymentCard(t,i){
+ return '<section style="background:#f5f5f0"><label><input type=checkbox style="width:auto" id="use'+i+'" '+(t.possible||!t.date||!t.m?'':'checked')+'> '+t.k+' · '+money(t.a)+'</label>'+
+ (t.possible?'<small>Possible existing entry</small>':'')+
+ field('who'+i,'Merchant or sender',t.m)+field('when'+i,'Date',t.date||day(),'type=date')+
+ field('note'+i,'Product or note',t.product)+field('category'+i,'Category',t.cat)+
+ (t.k==='Expense'?'<label><input type=checkbox style="width:auto" id="learn'+i+'"> Remember this merchant and price</label>':'')+'</section>'
+}
 function review({items,duplicates,skipped}){
- form('Review payments','<p>'+items.length+' new · '+duplicates+' repeats skipped · '+skipped+' unrecognised. Check each selected payment. Missing dates default to today.</p>'+items.map((t,i)=>'<section style="background:#f5f5f0"><label><input type=checkbox style="width:auto" id="use'+i+'" '+(t.possible||!t.date||!t.m?'':'checked')+'> '+t.k+' · '+money(t.a)+'</label>'+(t.possible?'<small>Possible existing entry</small>':'')+field('who'+i,'Merchant or sender',t.m)+field('when'+i,'Date',t.date||day(),'type=date')+'<small>'+esc(t.product||t.cat||'Categorise later in Activity')+'</small></section>').join(''),()=>{
- let tx=[...db.tx]
+ form('Review payments','<p>'+items.length+' new · '+duplicates+' repeats skipped · '+skipped+' unrecognised. Check each selected payment. Missing dates default to today.</p>'+items.map(paymentCard).join(''),()=>{
+ const tx=[...db.tx],rules=[...db.rules]
  for(const [i,t] of items.entries()){
- if(!$('use'+i).checked||tx.some(x=>x.sourceId===t.sourceId))continue
- const m=val('who'+i),date=val('when'+i)
- if(!m||!date)return alert('Enter a name and date or deselect the payment.')
- const {a,k,sourceId}=t,rs=k==='Expense'?matches(m,a):[],r=rs.length===1?rs[0]:null
- tx.push({a,k,sourceId,m,date,product:r?.product||'',cat:r?.cat||''})
+  if(!$('use'+i).checked||tx.some(x=>x.sourceId===t.sourceId))continue
+  const m=val('who'+i),date=val('when'+i),product=val('note'+i),cat=val('category'+i)
+  if(!m||!date)return alert('Enter a name and date or deselect the payment.')
+  const {a,k,sourceId}=t
+  if(k==='Expense'&&$('learn'+i).checked){
+   if(!cat||!product)return alert('Enter both product and category to remember this purchase.')
+   if(!rules.some(r=>r.active&&norm(r.m)===norm(m)&&(!r.prices.length||r.prices.includes(a))&&norm(r.product)===norm(product)&&norm(r.cat)===norm(cat)))rules.push({m,prices:[a],product,cat,active:true})
+  }
+  tx.push({a,k,sourceId,m,date,product,cat})
  }
  if(tx.length===db.tx.length)return $('pop').close()
- month=tx.at(-1).date.slice(0,7);page=1;save({...db,tx})
+ month=tx.slice(db.tx.length).map(t=>t.date).sort().at(-1).slice(0,7);page=1;save({...db,rules,tx})
+ })
+ items.forEach((t,i)=>{
+  $('who'+i).onchange=()=>{
+   if(t.k!=='Expense')return
+   const rs=matches(val('who'+i),t.a),r=rs.length===1?rs[0]:null
+   if($('note'+i).value===t.product&&$('category'+i).value===t.cat){
+    $('note'+i).value=t.product=r?.product||''
+    $('category'+i).value=t.cat=r?.cat||''
+   }
+  }
  })
  $('f').querySelector('button').textContent=items.length?'Save selected':'Done'
 }
